@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>安全水平講習 〜お弁当箱は常に水平〜</title>
+<style>
+  :root{--paper:#f4efe2;--ink:#2b429e;--navy:#10243f;--cyber:#4da9e0;}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif;
+    color:var(--navy);}
+  #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;}
+  .card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    background:var(--paper);border:3px solid var(--ink);border-radius:18px;
+    box-shadow:6px 6px 0 rgba(43,66,158,.22);padding:26px 30px;z-index:20;
+    width:min(92vw,560px);max-height:90vh;overflow:auto;display:none;}
+  .card.show{display:block;animation:pop .18s ease-out;}
+  @keyframes pop{from{transform:translate(-50%,-46%);opacity:0;}to{transform:translate(-50%,-50%);opacity:1;}}
+  .card h1{font-size:30px;color:var(--ink);letter-spacing:.12em;text-align:center;margin-bottom:4px;}
+  .card h2{font-size:17px;color:var(--ink);letter-spacing:.06em;border-bottom:2px dashed var(--ink);
+    padding-bottom:6px;margin-bottom:12px;}
+  .card .sub{text-align:center;font-size:13px;opacity:.75;margin-bottom:14px;}
+  .card p{font-size:14.5px;line-height:1.9;margin-bottom:6px;}
+  .card .tag{color:var(--ink);font-weight:800;}
+  .card .small{font-size:11.5px;opacity:.6;margin-top:10px;line-height:1.7;}
+  .btn{display:block;margin:16px auto 0;cursor:pointer;border:2px solid var(--ink);
+    background:var(--ink);color:#fff;border-radius:999px;padding:11px 34px;
+    font-size:16px;font-weight:800;font-family:inherit;letter-spacing:.1em;transition:.15s;}
+  .btn:hover{background:var(--cyber);border-color:var(--cyber);}
+  .btn:focus-visible{outline:3px solid var(--cyber);outline-offset:2px;}
+  .btn.ghost{background:var(--paper);color:var(--navy);}
+  .stats{border:2px solid var(--ink);border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px;line-height:2;}
+  .stats b{color:var(--ink);}
+  .rank{font-size:24px;text-align:center;color:var(--ink);font-weight:900;margin:8px 0 2px;letter-spacing:.08em;}
+  .rankNote{text-align:center;font-size:13px;opacity:.8;margin-bottom:6px;}
+  .padBtn{position:fixed;bottom:16px;z-index:15;width:88px;height:88px;border-radius:50%;
+    border:3px solid var(--ink);background:rgba(244,239,226,.85);color:var(--ink);
+    font-size:34px;font-weight:900;display:none;align-items:center;justify-content:center;
+    user-select:none;cursor:pointer;}
+  .padBtn:active{background:var(--cyber);color:#fff;}
+  #padL{left:16px;} #padR{right:16px;}
+  .padBtn.show{display:flex;}
+  #keyhint{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    font-size:12px;color:var(--ink);opacity:.6;z-index:5;display:none;letter-spacing:.08em;}
+  #keyhint.show{display:block;}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="安全水平講習ゲーム画面"></canvas>
+<div id="padL" class="padBtn" aria-label="左に傾ける">◀</div>
+<div id="padR" class="padBtn" aria-label="右に傾ける">▶</div>
+<div id="keyhint">← → キー / 画面ボタンで お弁当の傾きを調整</div>
+
+<!-- タイトル -->
+<div id="cardTitle" class="card">
+  <h1>安 全 水 平 講 習</h1>
+  <div class="sub">〜 お弁当箱は常に水平に持ち、落とさないようにします 〜</div>
+  <p><span class="tag">【概要】</span>本講習は、いかなる状況においてもお弁当箱を水平に保つ技能を認定するものです。</p>
+  <p><span class="tag">【内容】</span>うぐいす豆10粒を、5つの業務を通して守り抜いてください。豆の補充はありません。</p>
+  <p><span class="tag">【対応】</span>← → キー、または画面下のボタンで傾きを調整します。</p>
+  <p><span class="tag">【要点】</span>水平です。とにかく水平です。</p>
+  <button class="btn" id="btnStart">受 講 開 始</button>
+  <div class="small">主催:ペンさん安全協議会 ／ 後援:うぐいす豆遺族会<br>
+  ※本講習で予告なく重力の定義が変更される場合があります。仕様です。</div>
+</div>
+
+<!-- 業務ブリーフィング -->
+<div id="cardBrief" class="card">
+  <h2 id="briefTitle">第1業務</h2>
+  <div id="briefBody"></div>
+  <button class="btn" id="btnGo">業 務 開 始</button>
+</div>
+
+<!-- ゲームオーバー -->
+<div id="cardOver" class="card">
+  <h2>【業務報告】水平維持業務 失敗</h2>
+  <p><span class="tag">【発生】</span>うぐいす豆が全て離脱しました。</p>
+  <div class="stats" id="overStats"></div>
+  <p><span class="tag">【対応】</span>原因を究明し、再発防止に努めます。なお、豆に非はありません。</p>
+  <button class="btn" id="btnRetry1">再 受 講</button>
+</div>
+
+<!-- クリア(認定証) -->
+<div id="cardClear" class="card">
+  <h2>水 平 認 定 証</h2>
+  <p style="text-align:center;font-size:14px;">貴殿は全業務を通じ、お弁当箱の水平維持に<br>努めたことをここに認定します。</p>
+  <div class="rank" id="clearRank"></div>
+  <div class="rankNote" id="clearNote"></div>
+  <div class="stats" id="clearStats"></div>
+  <button class="btn" id="btnRetry2">もう一度 受講する</button>
+  <div class="small" style="text-align:center;">ペンさん安全協議会 会長 ペンさん(印)</div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================
+   安全水平講習 〜お弁当箱は常に水平〜
+   青ペン×アイボリー紙・手描き風 不条理水平維持ゲーム
+   ===================================================== */
+const W=1600,H=900;
+const PAPER="#f4efe2",INK="#2b429e",NAVY="#10243f",CYBER="#4da9e0";
+const canvas=document.getElementById("stage");
+const ctx=canvas.getContext("2d");
+let dpr=1;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.floor(canvas.clientWidth*dpr);
+  canvas.height=Math.floor(canvas.clientHeight*dpr);
+}
+window.addEventListener("resize",resize);
+
+/* ---------- 汎用 ---------- */
+function rnd(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,t)=>{const x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x);};
+let epoch=0;
+
+function sketch(g,pts,o){
+  o=o||{};
+  const jit=o.jit!==undefined?o.jit:2.2,passes=o.passes||2,seed=o.seed||1;
+  g.save();
+  g.strokeStyle=o.color||INK;g.lineWidth=o.lw||2.3;
+  g.lineJoin="round";g.lineCap="round";
+  if(o.alpha!==undefined)g.globalAlpha*=o.alpha;
+  for(let p=0;p<passes;p++){
+    g.beginPath();
+    for(let i=0;i<pts.length;i++){
+      const jx=(rnd(seed+i*7.31+p*97.7+epoch*13.13)-.5)*jit;
+      const jy=(rnd(seed+i*3.77+p*57.3+epoch*17.71)-.5)*jit;
+      i===0?g.moveTo(pts[i][0]+jx,pts[i][1]+jy):g.lineTo(pts[i][0]+jx,pts[i][1]+jy);
+    }
+    if(o.close)g.closePath();
+    g.stroke();
+  }
+  g.restore();
+}
+function fillPts(g,pts,color){
+  g.save();g.fillStyle=color||PAPER;g.beginPath();
+  pts.forEach((p,i)=>{i===0?g.moveTo(p[0],p[1]):g.lineTo(p[0],p[1]);});
+  g.closePath();g.fill();g.restore();
+}
+function ellipsePts(cx,cy,rx,ry,rot,n){
+  rot=rot||0;n=n||24;const a=[];
+  const c=Math.cos(rot),s=Math.sin(rot);
+  for(let i=0;i<=n;i++){
+    const th=i/n*Math.PI*2;
+    const px=Math.cos(th)*rx,py=Math.sin(th)*ry;
+    a.push([cx+px*c-py*s,cy+px*s+py*c]);
+  }
+  return a;
+}
+function squirclePts(cx,cy,rx,ry,k,n){
+  k=k||.45;n=n||40;const a=[];
+  for(let i=0;i<=n;i++){
+    const th=i/n*Math.PI*2,co=Math.cos(th),si=Math.sin(th);
+    a.push([cx+Math.sign(co)*Math.pow(Math.abs(co),k)*rx,
+            cy+Math.sign(si)*Math.pow(Math.abs(si),k)*ry]);
+  }
+  return a;
+}
+function spiralPts(cx,cy,r0,r1,turns,n,off){
+  off=off||0;const a=[];
+  for(let i=0;i<=n;i++){
+    const t=i/n,th=off+t*turns*Math.PI*2,r=lerp(r0,r1,t);
+    a.push([cx+Math.cos(th)*r,cy+Math.sin(th)*r]);
+  }
+  return a;
+}
+function inkText(g,txt,x,y,size,o){
+  o=o||{};
+  g.save();g.translate(x,y);if(o.rot)g.rotate(o.rot);
+  g.font=(o.weight||"800")+" "+size+'px "Hiragino Maru Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
+  g.textAlign=o.align||"center";g.textBaseline="middle";
+  g.globalAlpha*=(o.alpha!==undefined?o.alpha:1);
+  g.fillStyle=o.color||NAVY;
+  g.fillText(txt,0,0);g.restore();
+}
+function drawStarMark(g,x,y,s,a){
+  g.save();g.globalAlpha*=clamp(a,0,1);g.strokeStyle=INK;g.lineWidth=1.5;g.lineCap="round";
+  g.beginPath();g.moveTo(x-s,y);g.lineTo(x+s,y);g.moveTo(x,y-s);g.lineTo(x,y+s);g.stroke();
+  g.restore();
+}
+function drawCloud(g,x,y,s,seed){
+  const parts=[[0,0,60,26],[-46,10,36,18],[48,8,40,20]];
+  parts.forEach((p,i)=>{
+    const e=ellipsePts(x+p[0]*s,y+p[1]*s,p[2]*s,p[3]*s,0,18);
+    fillPts(g,e,PAPER);sketch(g,e,{seed:seed+i*11,jit:2.4,passes:1});
+  });
+}
+
+/* ---------- ゲーム状態 ---------- */
+const ST={TITLE:0,BRIEF:1,PLAY:2,OVER:3,CLEAR:4};
+let state=ST.TITLE;
+let phaseIdx=0,phaseT=0,globalT=0;
+
+let tilt=0;            // 弁当の傾き(絶対)
+let grav=0;            // 重力の傾き(第4業務で変動)
+let worldRot=0;        // 背景の見かけ回転(第3業務)
+let inverted=false;    // 操作反転中
+let shakeAmp=0;
+
+const TRAY=60;         // 豆の可動域(トレイ単位)
+let peas=[],spilled=[];
+let rateAcc=0,rateT=0,hiyari=0,lostLog=[];
+let hiyariPop=[];      // {x,y,t}
+let curMsg=null,msgQueue=[];
+let blinkT=0,blinkNext=5,blinking=0;
+
+const input={L:false,R:false};
+
+function resetPeas(){
+  peas=[];
+  for(let i=0;i<10;i++){
+    peas.push({x:-45+i*10,v:0,row:i%2,alive:true,near:false,name:"豆"+(i+1)+"号"});
+  }
+  spilled=[];
+}
+function aliveCount(){return peas.filter(p=>p.alive).length;}
+
+function pushMsg(text,dur){msgQueue.push({text:text,dur:dur||3});}
+function updateMsg(dt){
+  if(curMsg){curMsg.t-=dt;if(curMsg.t<=0)curMsg=null;}
+  if(!curMsg&&msgQueue.length){const m=msgQueue.shift();curMsg={text:m.text,t:m.dur};}
+}
+
+/* ---------- 業務(フェーズ)定義 ---------- */
+const PHASES=[
+  {name:"平常運転",dur:18,
+   brief:'<p><span class="tag">【概要】</span>第1業務:いつもの散歩です。</p><p><span class="tag">【内容】</span>そよ風が吹きます。それだけです。</p><p><span class="tag">【対応】</span>← → で傾きを調整し、水準器の気泡を中央に。</p>',
+   msgs:[[0.5,"業務を開始します。お弁当を、水平に。"],[6,"良い風です。特に意味はありません。"],[12,"うぐいす豆の点呼は随時行われています。"]]},
+  {name:"地震",dur:20,
+   brief:'<p><span class="tag">【発生】</span>地震が発生しました。</p><p><span class="tag">【内容】</span>不定期に揺れます。地面が裂けますが、業務は続きます。</p><p><span class="tag">【対応】</span>衝撃の直後こそ、水平を。</p>',
+   msgs:[[0.5,"地震です。ただの地震です。"],[8,"地面の割れ目に、法的責任はありません。"],[15,"まもなく、うちあげられます。"]]},
+  {name:"うちあげ",dur:20,
+   brief:'<p><span class="tag">【発生】</span>うちあげられました。</p><p><span class="tag">【内容】</span>画面が回転します。<b>水平は回転しません。</b></p><p><span class="tag">【対応】</span>目を信じず、水準器を信じてください。</p>',
+   msgs:[[0.5,"うちあげられました。"],[3,"※画面は回転しますが、水平は回転しません。"],[12,"現在高度:成層圏。弁当:おおむね水平。"]]},
+  {name:"ブラックホール",dur:22,
+   brief:'<p><span class="tag">【発生】</span>進路上にブラックホールが発生しました。</p><p><span class="tag">【内容】</span><b>水平の定義が変更されます。</b>重力コンパスが支給されます。</p><p><span class="tag">【対応】</span>新しい水平に、すみやかに順応してください。</p>',
+   msgs:[[0.5,"ブラックホールです。落ち着いてください。"],[4,"※水平の定義が変更されました。重力コンパス参照。"],[8,"【予告】まもなく操作が反転します。仕様です。"],[16.5,"操作反転が終了しました。お疲れさまでした。"]]},
+  {name:"宇宙の真理",dur:24,
+   brief:'<p><span class="tag">【発生】</span>巨大な気配に接近中です。</p><p><span class="tag">【内容】</span>何かが、あなたの水平を見ています。まばたきの衝撃波に注意。</p><p><span class="tag">【対応】</span>いつも通りで、お願いします。</p>',
+   msgs:[[0.5,"巨大な気配を感じますが、業務を続けてください。"],[6,"宇宙が、あなたの水平を見ています。"],[18,"まもなく講習終了です。豆を数えておいてください。"]]}
+];
+
+/* ---------- 物理更新 ---------- */
+function quake(tj,pj){
+  tilt+=(Math.random()-.5)*2*tj;
+  peas.forEach(p=>{if(p.alive)p.v+=(Math.random()-.5)*2*pj;});
+}
+function updatePlay(dt,t){
+  const ph=PHASES[phaseIdx];
+  phaseT+=dt;
+  const pt=phaseT;
+
+  // メッセージ予約
+  ph.msgs.forEach(m=>{
+    if(pt-dt<m[0]&&pt>=m[0])pushMsg(m[1],3.2);
+  });
+
+  // フェーズ別外乱
+  let disturb=0;
+  grav=0;worldRot=0;inverted=false;shakeAmp=0;
+  if(phaseIdx===0){
+    disturb=Math.sin(t*1.1)*.22+Math.sin(t*2.7+1)*.1;
+  }else if(phaseIdx===1){
+    disturb=Math.sin(t*1.4)*.18;
+    shakeAmp=6+4*Math.sin(pt*.8);
+    if(Math.floor(pt/1.1)!==Math.floor((pt-dt)/1.1)&&Math.random()<.85)quake(.14,80);
+  }else if(phaseIdx===2){
+    worldRot=Math.sin(pt*.65)*(.3+.3*sstep(0,8,pt));
+    disturb=Math.sin(t*1.6)*.3+Math.sin(t*3.3)*.14;
+    if(Math.floor(pt/2.3)!==Math.floor((pt-dt)/2.3)&&Math.random()<.5)quake(.08,45);
+  }else if(phaseIdx===3){
+    grav=.8*Math.sin(pt*.5+1)+.15*Math.sin(pt*1.9);
+    disturb=Math.sin(t*1.3)*.16;
+    inverted=(pt>=9.5&&pt<16.5);
+  }else if(phaseIdx===4){
+    grav=.42*Math.sin(pt*1.15)+.28*Math.sin(pt*2.4+1);
+    disturb=Math.sin(t*1.8)*.2;
+    // まばたき衝撃波
+    blinkT+=dt;
+    if(blinking>0){blinking-=dt;}
+    if(blinkT>=blinkNext){
+      blinkT=0;blinkNext=4+Math.random()*3;blinking=.3;
+      quake(.2,110);pushMsg("(まばたきの衝撃波)",1.6);
+    }
+  }
+
+  // 操作
+  let dir=0;
+  if(input.L)dir-=1;
+  if(input.R)dir+=1;
+  if(inverted)dir*=-1;
+  tilt+=dir*1.7*dt;
+  tilt+=disturb*dt;
+  tilt+=(0-tilt)*.25*dt;              // ごく弱い復元
+  const lim=phaseIdx===3?1.15:.6;
+  tilt=clamp(tilt,-lim,lim);
+
+  // 有効傾き(重力基準)
+  const e=tilt-grav;
+
+  // 水平維持率
+  const q=1-clamp((Math.abs(e)-.08)/.32,0,1);
+  rateAcc+=q*dt;rateT+=dt;
+
+  // 豆
+  peas.forEach(p=>{
+    if(!p.alive)return;
+    p.v+=Math.sin(e)*300*dt;
+    p.v*=Math.max(0,1-3.2*dt);
+    p.x+=p.v*dt;
+    // ヒヤリハット
+    if(Math.abs(p.x)>46&&!p.near){p.near=true;}
+    if(p.near&&Math.abs(p.x)<38){
+      p.near=false;hiyari++;
+      hiyariPop.push({x:p.x,y:p.row,t:1});
+    }
+    // 離脱
+    if(Math.abs(p.x)>TRAY+4){
+      p.alive=false;
+      const bp=peaWorld(p);
+      spilled.push({x:bp[0],y:bp[1],vx:Math.sign(p.x)*(60+Math.random()*80)+Math.sin(grav)*60,
+        vy:-120-Math.random()*60,rot:0,vr:(Math.random()-.5)*8,life:2.2});
+      lostLog.push({name:p.name,ph:"第"+(phaseIdx+1)+"業務"});
+      pushMsg(p.name+"が離脱しました。",2.2);
+      const follow=["原因究明と再発防止に努めます。","なお、豆に非はありません。","記録は、残ります。","ご冥福をお祈りします。"];
+      pushMsg(follow[lostLog.length%follow.length],2.2);
+      if(aliveCount()<=0){endGame(false);return;}
+    }
+  });
+  // こぼれ豆
+  spilled.forEach(sp=>{
+    sp.vy+=Math.cos(grav)*500*dt;sp.vx+=Math.sin(grav)*500*dt;
+    sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.rot+=sp.vr*dt;sp.life-=dt;
+  });
+  spilled=spilled.filter(sp=>sp.life>0);
+  hiyariPop.forEach(hp=>hp.t-=dt);
+  hiyariPop=hiyariPop.filter(hp=>hp.t>0);
+
+  updateMsg(dt);
+
+  // フェーズ終了
+  if(phaseT>=ph.dur&&state===ST.PLAY){
+    phaseIdx++;
+    if(phaseIdx>=PHASES.length){endGame(true);}
+    else showBrief();
+  }
+}
+
+/* ---------- 座標 ---------- */
+const PEN={x:W/2,y:560,s:1.5};
+function bentoAnchor(){return [PEN.x,PEN.y+52*PEN.s];}
+function peaWorld(p){
+  const an=bentoAnchor(),c=Math.cos(tilt),s=Math.sin(tilt);
+  const lx=p.x*PEN.s,ly=(p.row===0?-15:-5)*PEN.s;
+  return [an[0]+lx*c-ly*s,an[1]+lx*s+ly*c];
+}
+
+/* ---------- 描画 ---------- */
+function drawPen(g,t){
+  const x=PEN.x,y=PEN.y,s=PEN.s;
+  const e=Math.abs(tilt-grav);
+  const lean=tilt*.35;
+  const eye=phaseIdx===2?"swirl":(e>.3?"shock":"normal");
+
+  g.save();
+  g.translate(x,y);g.rotate(lean);g.scale(s,s);
+  const sd=100;
+  const body=ellipsePts(0,4,62,80,0,30);
+  fillPts(g,body,PAPER);sketch(g,body,{seed:sd,jit:2.8,lw:2.6});
+  const wa=Math.sin(t*3)*2;
+  [[-30,84+wa],[30,84-wa]].forEach((f,i)=>{
+    const el=ellipsePts(f[0],f[1],22,10,0,14);
+    fillPts(g,el,PAPER);sketch(g,el,{seed:sd+2+i,jit:2,passes:1});
+  });
+  const crown=ellipsePts(0,-60,50,27,0,22);
+  fillPts(g,crown,PAPER);sketch(g,crown,{seed:sd+5,jit:2.4});
+  sketch(g,[[-49,-50],[-25,-42],[0,-40],[25,-42],[49,-50]],{seed:sd+6,jit:2,lw:2.2,passes:1});
+  const brim=ellipsePts(-70,-56,30,10,-.14,16);
+  fillPts(g,brim,PAPER);sketch(g,brim,{seed:sd+7,jit:2.2});
+  g.save();
+  g.font='900 26px "Arial Black","Verdana",sans-serif';
+  g.textAlign="center";g.textBaseline="middle";
+  g.strokeStyle=INK;g.lineWidth=1.7;g.strokeText("Hi",2,-62);
+  g.restore();
+  [[-23,-20],[23,-20]].forEach((ep,i)=>{
+    const wh=ellipsePts(ep[0],ep[1],13.5,13.5,0,14);
+    fillPts(g,wh,PAPER);sketch(g,wh,{seed:sd+10+i,jit:1.8,passes:1});
+    if(eye==="normal"){
+      sketch(g,spiralPts(ep[0],ep[1],1,9,2.3,36,i*2),{seed:sd+14+i,jit:1.3,lw:1.8,passes:1});
+    }else if(eye==="shock"){
+      const d=ellipsePts(ep[0],ep[1],2.6,2.6,0,8);
+      fillPts(g,d,INK);
+    }else{
+      sketch(g,spiralPts(ep[0],ep[1],.5,11.5,3.4,50,i*3),{seed:sd+18+i,jit:1.2,lw:1.7,passes:1});
+    }
+  });
+  const beak=[[-21,4],[0,-9],[21,4],[0,17]];
+  fillPts(g,beak,PAPER);sketch(g,beak,{seed:sd+24,jit:1.8,close:true});
+  sketch(g,[[-14,4],[-7,7],[0,2],[7,7],[14,4]],{seed:sd+25,jit:1.3,lw:1.7,passes:1});
+  if(e>.25){
+    [[-62,-38],[62,-26]].forEach((sp,i)=>{
+      sketch(g,[[sp[0],sp[1]],[sp[0]-4,sp[1]+12],[sp[0]+2,sp[1]+16],[sp[0]+6,sp[1]+10]],
+        {seed:sd+30+i,jit:1.2,lw:1.7,passes:1,alpha:clamp((e-.25)*3,0,1)});
+    });
+  }
+  g.restore();
+
+  // ---- お弁当(傾き=tilt) ----
+  const an=bentoAnchor(),bx=an[0],by=an[1];
+  const bc=Math.cos(tilt),bs=Math.sin(tilt);
+  const edge=off=>[bx+off*bc*s*1,by+off*bs*s];
+  // フリッパー
+  const shL=[x-56*s*Math.cos(lean)-4,y+4*s],shR=[x+56*s*Math.cos(lean)-4,y+4*s];
+  [[shL,edge(-62*1)],[shR,edge(62*1)]].forEach((f,fi)=>{
+    const S=f[0],Hd=[f[1][0],f[1][1]-4*s];
+    const C=[(S[0]+Hd[0])/2+(fi===0?-14:14),(S[1]+Hd[1])/2+20];
+    const up=[],dn=[];
+    for(let i=0;i<=6;i++){
+      const t2=i/6,mt=1-t2;
+      const px=mt*mt*S[0]+2*mt*t2*C[0]+t2*t2*Hd[0];
+      const py=mt*mt*S[1]+2*mt*t2*C[1]+t2*t2*Hd[1];
+      const wd=lerp(13,7,t2)*s;
+      up.push([px,py-wd*.5]);dn.push([px,py+wd*.5]);
+    }
+    const shape=up.concat(dn.slice().reverse());
+    fillPts(g,shape,PAPER);
+    sketch(g,shape,{seed:500+fi*7,jit:2.2,close:true,lw:2.2,passes:1});
+  });
+  // 箱
+  g.save();
+  g.translate(bx,by);g.rotate(tilt);g.scale(s,s);
+  const box=squirclePts(0,6,68,22,.38,40);
+  fillPts(g,box,PAPER);sketch(g,box,{seed:400,jit:2.4});
+  const open=ellipsePts(0,-11,64,14,0,26);
+  fillPts(g,open,PAPER);sketch(g,open,{seed:401,jit:2,passes:1});
+  sketch(g,[[-66,2],[66,2]],{seed:402,jit:2,lw:1.8,passes:1,alpha:.6});
+  g.restore();
+  // 豆(物理)
+  peas.forEach((p,i)=>{
+    if(!p.alive)return;
+    const wp=peaWorld(p);
+    const r=8.6*s;
+    const el=ellipsePts(wp[0],wp[1],r,r,0,12);
+    fillPts(g,el,PAPER);
+    const danger=Math.abs(p.x)>46;
+    sketch(g,el,{seed:410+i,jit:danger?2.6:1.7,lw:1.9,passes:1,color:danger?INK:INK});
+    if(danger)drawStarMark(g,wp[0],wp[1]-14,4,.5+.5*Math.sin(globalT*10+i));
+  });
+  // こぼれ豆
+  spilled.forEach((sp,i)=>{
+    g.save();g.globalAlpha=clamp(sp.life/2.2,0,1);
+    const el=ellipsePts(sp.x,sp.y,8.6*s,8.6*s,0,10);
+    fillPts(g,el,PAPER);sketch(g,el,{seed:440+i,jit:2,lw:1.8,passes:1});
+    inkText(g,"さらば",sp.x,sp.y-22,14,{alpha:clamp(sp.life/2.2,0,1)*.8});
+    g.restore();
+  });
+  // ヒヤリ
+  hiyariPop.forEach(hp=>{
+    const wp=[bx+hp.x*bc*s,by+hp.x*bs*s-30-(1-hp.t)*24];
+    inkText(g,"ヒヤリ",wp[0],wp[1],20,{color:INK,weight:"900",alpha:hp.t,rot:-.06});
+  });
+}
+
+/* ---------- 背景 ---------- */
+function drawBG(g,t){
+  const ph=phaseIdx,pt=phaseT;
+  g.save();
+  g.translate(W/2,H*.55);g.rotate(worldRot);g.translate(-W/2,-H*.55);
+  if(ph<=1){
+    // 太陽・雲・地面
+    sketch(g,ellipsePts(1380,140,44,44,0,20),{seed:77,jit:2.5,passes:1});
+    for(let i=0;i<8;i++){
+      const th=i/8*Math.PI*2+t*.15;
+      sketch(g,[[1380+Math.cos(th)*58,140+Math.sin(th)*58],[1380+Math.cos(th)*78,140+Math.sin(th)*78]],{seed:80+i,jit:1.6,lw:2,passes:1});
+    }
+    drawCloud(g,300,170,1,10);drawCloud(g,1150,230,.7,30);
+    const gpts=[];for(let x=-80;x<=W+80;x+=80)gpts.push([x,730]);
+    sketch(g,gpts,{seed:5,jit:3,lw:2.6,passes:1});
+    if(ph===1){
+      const cr=sstep(0,10,pt);
+      for(let b=0;b<3;b++){
+        const dirx=b===0?0:(b===1?-1:1);
+        const pts=[[800+dirx*60,730]];
+        for(let i=1;i<=7;i++){
+          const rr=cr*i/7;
+          pts.push([800+dirx*60+dirx*rr*400+(rnd(b*31+i*7)-.5)*70*rr,730+rr*140]);
+        }
+        sketch(g,pts,{seed:700+b,jit:3,lw:3,passes:1,alpha:cr});
+      }
+    }
+  }else{
+    // 星空
+    for(let i=0;i<70;i++){
+      let sx=rnd(i*1.7)*W,sy=rnd(i*2.3)*820+20;
+      let a=.7+.3*Math.sin(t*2+i);
+      if(ph===3){
+        const dx=sx-1180,dy=sy-330,d0=Math.sqrt(dx*dx+dy*dy)+60;
+        const pr=sstep(0,PHASES[3].dur,pt);
+        const rr=d0*(1-.6*pr),ang=Math.atan2(dy,dx)+pt*.4+200/(rr+90);
+        sx=1180+Math.cos(ang)*rr;sy=330+Math.sin(ang)*rr;
+      }
+      drawStarMark(g,sx,sy,1.2+rnd(i*3.1)*2,a*.8);
+    }
+    if(ph===2){
+      // スピード線
+      for(let i=0;i<18;i++){
+        const sx2=rnd(i*9.1)*W,spd=900+rnd(i*5.3)*1200;
+        const sy2=((t*spd+rnd(i*7.7)*1100)%1150)-120;
+        sketch(g,[[sx2,sy2],[sx2,sy2+70]],{seed:800+i,jit:1.5,lw:1.8,passes:1,alpha:.4});
+      }
+    }
+    if(ph===3){
+      const R=lerp(50,150,sstep(0,14,pt));
+      sketch(g,spiralPts(1180,330,R*.15,R,4,150,t*1.5),{seed:880,jit:2.6,lw:2.2,passes:1});
+      const core=ellipsePts(1180,330,R*.22,R*.22,0,14);
+      fillPts(g,core,INK);
+    }
+    if(ph===4){
+      // 巨大ペンさんの目(見ている)
+      const ga=.4*sstep(0,4,pt);
+      g.save();g.globalAlpha*=ga;
+      const eyY=170,blk=blinking>0;
+      [[560,eyY],[1040,eyY]].forEach((ep,i)=>{
+        if(blk){
+          sketch(g,[[ep[0]-60,ep[1]],[ep[0]+60,ep[1]]],{seed:960+i,jit:3,lw:4,passes:1});
+        }else{
+          const wh=ellipsePts(ep[0],ep[1],85,85,0,24);
+          sketch(g,wh,{seed:950+i,jit:3.5,lw:3,passes:1});
+          sketch(g,spiralPts(ep[0],ep[1],4,55,2.6,60,i*2+t*.2),{seed:955+i,jit:2.5,lw:2.4,passes:1});
+        }
+      });
+      sketch(g,[[700,290],[800,250],[900,290]],{seed:970,jit:3,lw:3,passes:1});
+      inkText(g,"( 見 て い ま す )",800,60,24,{alpha:.5,color:INK});
+      g.restore();
+      if(blinking>0){
+        const br=(1-blinking/.3)*900;
+        sketch(g,ellipsePts(800,170,br,br*.6,0,30),{seed:980,jit:4,lw:2,passes:1,alpha:clamp(blinking*2,0,1)*.5});
+      }
+    }
+  }
+  g.restore();
+}
+
+/* ---------- HUD ---------- */
+function drawHUD(g,t){
+  const ph=PHASES[phaseIdx];
+  // 業務名・残り時間
+  inkText(g,"第"+(phaseIdx+1)+"業務『"+ph.name+"』",30,44,24,{align:"left",color:INK,weight:"900"});
+  const rem=Math.max(0,ph.dur-phaseT);
+  inkText(g,"残り "+rem.toFixed(1)+" 秒",30,78,18,{align:"left",alpha:.7});
+
+  // 水準器
+  const mx=W/2,my=56,mw=200;
+  const tube=squirclePts(mx,my,mw,20,.3,36);
+  fillPts(g,tube,PAPER);sketch(g,tube,{seed:990,jit:2});
+  sketch(g,[[mx-14,my-20],[mx-14,my+20]],{seed:991,jit:1.5,lw:1.6,passes:1,alpha:.5});
+  sketch(g,[[mx+14,my-20],[mx+14,my+20]],{seed:992,jit:1.5,lw:1.6,passes:1,alpha:.5});
+  const e=tilt-grav;
+  const bub=clamp(-e/.45,-1,1)*(mw-30);
+  const level=Math.abs(e)<.08;
+  const bubble=ellipsePts(mx+bub,my,14,12,0,14);
+  fillPts(g,bubble,level?CYBER:PAPER);
+  sketch(g,bubble,{seed:993,jit:1.8,passes:1,color:level?CYBER:INK});
+  inkText(g,level?"水 平":"傾 い て い ま す",mx,my+42,17,{color:level?CYBER:INK,weight:"900"});
+
+  // 豆カウンタ
+  const alive=aliveCount();
+  inkText(g,"うぐいす豆",W-30,36,17,{align:"right",alpha:.75});
+  for(let i=0;i<10;i++){
+    const px=W-40-((9-i)*26),py=66;
+    const on=i<alive;
+    const el=ellipsePts(px,py,9,9,0,10);
+    if(on){fillPts(g,el,PAPER);sketch(g,el,{seed:1000+i,jit:1.5,lw:1.8,passes:1});}
+    else sketch(g,[[px-6,py-6],[px+6,py+6],[px,py],[px-6,py+6],[px+6,py-6]],{seed:1010+i,jit:1.2,lw:1.5,passes:1,alpha:.35});
+  }
+  inkText(g,"ヒヤリハット "+hiyari+"件",W-30,100,15,{align:"right",alpha:.6});
+
+  // 重力コンパス(第4業務〜)
+  if(phaseIdx>=3){
+    const cx=W-90,cy=200;
+    sketch(g,ellipsePts(cx,cy,44,44,0,22),{seed:1020,jit:2});
+    const dx=Math.sin(grav),dy=Math.cos(grav);
+    sketch(g,[[cx,cy],[cx+dx*34,cy+dy*34]],{seed:1021,jit:1.6,lw:3,passes:1,color:CYBER});
+    sketch(g,[[cx+dx*34,cy+dy*34],[cx+dx*24-dy*7,cy+dy*24+dx*7]],{seed:1022,jit:1.4,lw:2.4,passes:1,color:CYBER});
+    sketch(g,[[cx+dx*34,cy+dy*34],[cx+dx*24+dy*7,cy+dy*24-dx*7]],{seed:1023,jit:1.4,lw:2.4,passes:1,color:CYBER});
+    inkText(g,"重力コンパス",cx,cy+64,14,{alpha:.7});
+  }
+  // 操作反転
+  if(inverted){
+    const bl=.6+.4*Math.sin(t*8);
+    inkText(g,"※ 操 作 反 転 中 ( 仕 様 )",W/2,150,30,{color:INK,weight:"900",alpha:bl});
+  }
+  // メッセージ
+  if(curMsg){
+    g.save();
+    g.font='800 26px "Hiragino Maru Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
+    const tw=g.measureText(curMsg.text).width+70;
+    const band=squirclePts(W/2,830,tw/2,30,.35,36);
+    fillPts(g,band,PAPER);sketch(g,band,{seed:900,jit:2,passes:1});
+    inkText(g,curMsg.text,W/2,832,26,{weight:"800"});
+    g.restore();
+  }
+  // 維持率(小さく)
+  const rate=rateT>0?(rateAcc/rateT*100):100;
+  inkText(g,"水平維持率 "+rate.toFixed(1)+"%",30,H-30,17,{align:"left",alpha:.65});
+}
+
+/* ---------- メイン描画 ---------- */
+function draw(t){
+  epoch=Math.floor(t*8);
+  const cw=canvas.clientWidth,ch=canvas.clientHeight;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=PAPER;ctx.fillRect(0,0,cw,ch);
+  const scl=Math.min(cw/W,ch/H);
+  ctx.translate((cw-W*scl)/2,(ch-H*scl)/2);
+  ctx.scale(scl,scl);
+
+  if(state===ST.TITLE){
+    // タイトル背景:歩くペンさん
+    const gpts=[];for(let x=-80;x<=W+80;x+=80)gpts.push([x,730]);
+    sketch(ctx,gpts,{seed:5,jit:3,lw:2.6,passes:1});
+    tilt=Math.sin(t*.8)*.06;
+    drawPen(ctx,t);
+    return;
+  }
+  if(shakeAmp>0){
+    ctx.translate((rnd(Math.floor(t*30))-.5)*2*shakeAmp,(rnd(Math.floor(t*30)+7)-.5)*2*shakeAmp);
+  }
+  drawBG(ctx,t);
+  drawPen(ctx,t);
+  if(state===ST.PLAY)drawHUD(ctx,t);
+}
+
+/* ---------- ループ ---------- */
+let lastTs=null;
+function frame(ts){
+  if(lastTs===null)lastTs=ts;
+  const dt=Math.min((ts-lastTs)/1000,.05);lastTs=ts;
+  globalT+=dt;
+  if(state===ST.PLAY)updatePlay(dt,globalT);
+  draw(globalT);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- UI遷移 ---------- */
+const $=id=>document.getElementById(id);
+function hideCards(){["cardTitle","cardBrief","cardOver","cardClear"].forEach(i=>$(i).classList.remove("show"));}
+function showBrief(){
+  state=ST.BRIEF;
+  hideCards();
+  $("briefTitle").textContent="第"+(phaseIdx+1)+"業務『"+PHASES[phaseIdx].name+"』";
+  $("briefBody").innerHTML=PHASES[phaseIdx].brief;
+  $("cardBrief").classList.add("show");
+  setPads(false);
+}
+function startPhase(){
+  state=ST.PLAY;hideCards();phaseT=0;curMsg=null;msgQueue=[];
+  blinkT=0;blinkNext=5;blinking=0;
+  setPads(true);
+}
+function startGame(){
+  phaseIdx=0;tilt=0;grav=0;
+  resetPeas();
+  rateAcc=0;rateT=0;hiyari=0;lostLog=[];hiyariPop=[];
+  showBrief();
+}
+function endGame(cleared){
+  setPads(false);
+  const rate=rateT>0?(rateAcc/rateT*100):0;
+  if(!cleared){
+    state=ST.OVER;hideCards();
+    let log=lostLog.slice(-5).map(l=>l.name+"("+l.ph+")").join("、");
+    if(lostLog.length>5)log="…"+log;
+    $("overStats").innerHTML=
+      "水平維持率:<b>"+rate.toFixed(1)+"%</b><br>"+
+      "ヒヤリハット:<b>"+hiyari+"件</b><br>"+
+      "離脱豆:<b>"+lostLog.length+"粒</b><br>"+
+      "<span style='font-size:12px;opacity:.75;'>"+log+"</span>";
+    $("cardOver").classList.add("show");
+  }else{
+    state=ST.CLEAR;hideCards();
+    const alive=aliveCount();
+    let rk,note;
+    if(alive===10&&rate>=88){rk="『事象の水平線』級";note="宇宙が、あなたを水平と認めました。";}
+    else if(alive>=7&&rate>=70){rk="『うぐいす』級";note="豆たちは、おおむね無事です。";}
+    else if(alive>=4){rk="『ずんぐりむっくり』級";note="体型に、問題はありません。";}
+    else{rk="『要再講習』",note="水平とは何か、もう一度考えましょう。";}
+    $("clearRank").textContent=rk;
+    $("clearNote").textContent=note;
+    $("clearStats").innerHTML=
+      "水平維持率:<b>"+rate.toFixed(1)+"%</b><br>"+
+      "生還した豆:<b>"+alive+" / 10 粒</b><br>"+
+      "ヒヤリハット:<b>"+hiyari+"件</b>";
+    $("cardClear").classList.add("show");
+  }
+}
+
+/* ---------- 入力 ---------- */
+window.addEventListener("keydown",e=>{
+  if(e.code==="ArrowLeft"||e.code==="KeyA")input.L=true;
+  if(e.code==="ArrowRight"||e.code==="KeyD")input.R=true;
+  if(e.code==="Enter"||e.code==="Space"){
+    if(state===ST.BRIEF){e.preventDefault();startPhase();}
+  }
+});
+window.addEventListener("keyup",e=>{
+  if(e.code==="ArrowLeft"||e.code==="KeyA")input.L=false;
+  if(e.code==="ArrowRight"||e.code==="KeyD")input.R=false;
+});
+function bindPad(el,key){
+  const on=ev=>{ev.preventDefault();input[key]=true;};
+  const off=ev=>{ev.preventDefault();input[key]=false;};
+  el.addEventListener("pointerdown",on);
+  el.addEventListener("pointerup",off);
+  el.addEventListener("pointerleave",off);
+  el.addEventListener("pointercancel",off);
+}
+bindPad($("padL"),"L");bindPad($("padR"),"R");
+function setPads(show){
+  $("padL").classList.toggle("show",show);
+  $("padR").classList.toggle("show",show);
+  $("keyhint").classList.toggle("show",show);
+}
+
+$("btnStart").addEventListener("click",startGame);
+$("btnGo").addEventListener("click",startPhase);
+$("btnRetry1").addEventListener("click",startGame);
+$("btnRetry2").addEventListener("click",startGame);
+
+/* ---------- 起動 ---------- */
+resize();
+resetPeas();
+$("cardTitle").classList.add("show");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

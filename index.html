@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>uguisu_prototype ― ペンさん実験室</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Noto+Serif+JP:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ivory:#F5EFDF;
+    --navy-deep:#10243F;
+    --navy:#1A5CB8;
+    --blue:#2B7FE0;
+    --cyber:#4DA9E0;
+    --line: rgba(16,36,63,.14);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{background:var(--ivory);color:var(--navy-deep);
+    font-family:"Noto Serif JP",serif; overflow-x:hidden;}
+  .mono{font-family:"Chakra Petch",sans-serif;}
+
+  /* ---- 背景:回路・ノード意匠 ---- */
+  #net{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.5;}
+
+  main{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:0 28px 120px;}
+
+  header{padding:78px 0 46px;text-align:center;}
+  .eyebrow{font-family:"Chakra Petch",sans-serif;font-size:12px;letter-spacing:.42em;
+    color:var(--blue);font-weight:600;margin-bottom:18px;text-transform:uppercase;}
+  h1{font-size:clamp(30px,5.6vw,52px);font-weight:700;letter-spacing:.06em;line-height:1.35;}
+  h1 .accent{color:var(--blue);}
+  .tagline{margin-top:16px;font-family:"Chakra Petch",sans-serif;font-size:13px;
+    letter-spacing:.28em;color:var(--navy-deep);opacity:.55;text-transform:uppercase;}
+  .lede{max-width:620px;margin:34px auto 0;font-size:15px;line-height:2;opacity:.82;}
+
+  /* ---- カード ---- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:64px;}
+  @media (max-width:720px){.grid{grid-template-columns:1fr;}}
+
+  .card{position:relative;display:block;text-decoration:none;color:inherit;
+    background:linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.15));
+    border:1.5px solid var(--line);border-radius:4px;padding:34px 30px 30px;
+    overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1), border-color .35s, box-shadow .35s;}
+  .card::before{content:"";position:absolute;left:0;top:0;width:3px;height:100%;
+    background:linear-gradient(180deg,var(--navy),var(--cyber));
+    transform:scaleY(0);transform-origin:top;transition:transform .5s cubic-bezier(.2,.8,.2,1);}
+  .card:hover{transform:translateY(-4px);border-color:var(--cyber);
+    box-shadow:0 18px 40px rgba(16,36,63,.12);}
+  .card:hover::before{transform:scaleY(1);}
+  .card .num{font-family:"Chakra Petch",sans-serif;font-size:12px;letter-spacing:.3em;
+    color:var(--blue);font-weight:700;text-transform:uppercase;}
+  .card h2{margin-top:14px;font-size:25px;font-weight:700;letter-spacing:.03em;line-height:1.5;}
+  .card p.desc{margin-top:14px;font-size:13.5px;line-height:1.95;opacity:.78;}
+  .card .meta{margin-top:22px;display:flex;gap:14px;flex-wrap:wrap;}
+  .chip{font-family:"Chakra Petch",sans-serif;font-size:10.5px;letter-spacing:.14em;
+    color:var(--navy-deep);opacity:.6;border:1px solid var(--line);border-radius:999px;
+    padding:4px 11px;text-transform:uppercase;}
+  .card .go{margin-top:24px;font-family:"Chakra Petch",sans-serif;font-size:12px;
+    letter-spacing:.2em;color:var(--blue);font-weight:600;display:flex;align-items:center;gap:8px;}
+  .card .go .arrow{display:inline-block;transition:transform .3s;}
+  .card:hover .go .arrow{transform:translateX(6px);}
+
+  /* ---- ポイントメモ風フッター ---- */
+  .memo{margin-top:88px;border:1.5px solid var(--line);border-radius:4px;padding:28px 30px;
+    background:rgba(255,255,255,.4);}
+  .memo h3{font-family:"Chakra Petch",sans-serif;font-size:12px;letter-spacing:.28em;
+    color:var(--blue);text-transform:uppercase;margin-bottom:14px;font-weight:700;}
+  .memo ul{list-style:none;font-size:13.5px;line-height:2.1;opacity:.8;}
+  .memo li::before{content:"・";color:var(--blue);margin-right:2px;}
+
+  footer{margin-top:70px;text-align:center;font-family:"Chakra Petch",sans-serif;
+    font-size:11px;letter-spacing:.2em;opacity:.45;text-transform:uppercase;}
+</style>
+</head>
+<body>
+<canvas id="net"></canvas>
+
+<main>
+  <header>
+    <div class="eyebrow mono">Uguisu Prototype Lab</div>
+    <h1>ペンさん実験室<br><span class="accent">— 水平、こそが正義。</span></h1>
+    <div class="tagline">AI Solutions for the Future</div>
+    <p class="lede">
+      うぐいす豆入りお弁当箱を、常に水平に持ち続けるペンギン「ペンさん」を主人公にした、
+      配送現場の安全設計思想を土台にした小さな実験群です。
+      ここにあるのは製品ではなく、プロトタイプ。ひとつのルール ―「お弁当箱は常に水平に」―
+      が、それぞれの形でどこまで押し広げられるかを試しています。
+    </p>
+  </header>
+
+  <div class="grid">
+    <a class="card" href="./game.html">
+      <div class="num mono">Prototype 01 ・ Interactive</div>
+      <h2>安全水平講習</h2>
+      <p class="desc">
+        地震、うちあげ、ブラックホール ―― 5つの業務を通じて、
+        お弁当箱の水平を守り抜くだけのゲーム。重力の定義や操作系が
+        現場の都合でたびたび変更されます。仕様です。
+      </p>
+      <div class="meta">
+        <span class="chip mono">HTML / Canvas</span>
+        <span class="chip mono">キーボード・タップ対応</span>
+      </div>
+      <div class="go mono">受講する <span class="arrow">→</span></div>
+    </a>
+
+    <a class="card" href="./animation.html">
+      <div class="num mono">Prototype 02 ・ Animation</div>
+      <h2>ペンさん劇場<br>『お弁当は、水平。』</h2>
+      <p class="desc">
+        いつもの散歩が、地割れ・うちあげ・ブラックホールを経て
+        宇宙の真理へたどり着くまでの6シーン。
+        手描き風のペン画で、設定資料そのままの世界観を動かしました。
+      </p>
+      <div class="meta">
+        <span class="chip mono">HTML / Canvas</span>
+        <span class="chip mono">自動再生・シーン切替</span>
+      </div>
+      <div class="go mono">上映する <span class="arrow">→</span></div>
+    </a>
+  </div>
+
+  <div class="memo">
+    <h3 class="mono">ポイントメモ</h3>
+    <ul>
+      <li>帽子の向きは横向き固定です。(ツバは左側)</li>
+      <li>ロゴは「H」の横に小さく「i」。中心は「H」です。</li>
+      <li>お弁当箱は常に水平に持ち、落とさないようにします。</li>
+      <li>体型はずんぐりむっくり。しっぽがあるかないかレベルです。</li>
+    </ul>
+  </div>
+
+  <footer class="mono">uguisu_prototype ・ 配送管理 南野</footer>
+</main>
+
+<script>
+"use strict";
+/* 背景:設定画の意匠を踏まえた、静かなネットワークノードの明滅 */
+const cv=document.getElementById("net");
+const gx=cv.getContext("2d");
+let W,H,dpr=Math.min(window.devicePixelRatio||1,2);
+let nodes=[];
+function resize(){
+  W=window.innerWidth;H=window.innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;
+  cv.style.width=W+"px";cv.style.height=H+"px";
+  gx.setTransform(dpr,0,0,dpr,0,0);
+  const count=Math.max(18,Math.floor(W*H/42000));
+  nodes=[];
+  for(let i=0;i<count;i++){
+    nodes.push({
+      x:Math.random()*W, y:Math.random()*H,
+      vx:(Math.random()-.5)*.12, vy:(Math.random()-.5)*.12,
+      r:1+Math.random()*1.6, ph:Math.random()*6.28
+    });
+  }
+}
+window.addEventListener("resize",resize);
+resize();
+
+const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function frame(t){
+  gx.clearRect(0,0,W,H);
+  const maxD=140;
+  for(let i=0;i<nodes.length;i++){
+    const a=nodes[i];
+    if(!reduced){a.x+=a.vx;a.y+=a.vy;}
+    if(a.x<0)a.x=W;if(a.x>W)a.x=0;
+    if(a.y<0)a.y=H;if(a.y>H)a.y=0;
+    for(let j=i+1;j<nodes.length;j++){
+      const b=nodes[j];
+      const dx=a.x-b.x,dy=a.y-b.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d<maxD){
+        gx.strokeStyle="rgba(45,127,224,"+((1-d/maxD)*.16).toFixed(3)+")";
+        gx.lineWidth=1;
+        gx.beginPath();gx.moveTo(a.x,a.y);gx.lineTo(b.x,b.y);gx.stroke();
+      }
+    }
+  }
+  nodes.forEach(a=>{
+    const pulse=.5+.5*Math.sin((t||0)*.001+a.ph);
+    gx.fillStyle="rgba(26,92,184,"+(0.28+pulse*.22).toFixed(3)+")";
+    gx.beginPath();gx.arc(a.x,a.y,a.r,0,Math.PI*2);gx.fill();
+  });
+  if(!reduced)requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

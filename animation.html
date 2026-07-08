@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ペンさん劇場『お弁当は、水平。』</title>
+<style>
+  :root{
+    --paper:#f4efe2; --ink:#2b429e; --navy:#10243f; --cyber:#4da9e0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif;}
+  #stage{position:fixed;inset:0;width:100%;height:100%;display:block;}
+  #ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);
+    display:flex;align-items:center;gap:8px;padding:8px 12px;
+    background:rgba(244,239,226,.92);border:2px solid var(--ink);border-radius:16px;
+    box-shadow:3px 3px 0 rgba(43,66,158,.25);z-index:10;flex-wrap:wrap;justify-content:center;max-width:96vw;}
+  #ui button{cursor:pointer;border:1.6px solid var(--ink);background:var(--paper);color:var(--navy);
+    border-radius:999px;padding:5px 12px;font-size:13px;font-family:inherit;line-height:1;transition:.15s;}
+  #ui button:hover{background:#e9e2cf;}
+  #ui button:focus-visible{outline:3px solid var(--cyber);outline-offset:2px;}
+  #ui .chip.on{background:var(--cyber);border-color:var(--cyber);color:#fff;font-weight:700;}
+  #ui .ctl{font-size:15px;padding:5px 14px;font-weight:700;}
+  #hint{position:fixed;top:12px;right:14px;color:var(--ink);font-size:11px;opacity:.65;z-index:10;letter-spacing:.08em;}
+  @media (max-width:640px){ #ui{gap:5px;padding:6px 8px;} #ui button{padding:4px 8px;font-size:11px;} }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="ペンさんのアニメーション"></canvas>
+<div id="hint">Space:再生/停止</div>
+<div id="ui" role="group" aria-label="再生コントロール">
+  <button class="ctl" id="btnPlay" aria-label="再生・一時停止">⏸</button>
+  <button class="ctl" id="btnRe" aria-label="最初から">↻</button>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   ペンさん劇場 第1回『お弁当は、水平。』
+   設定画(青ペン×アイボリー紙)の画風をそのまま動かす
+   ボイリングライン手描き風アニメーション
+   ============================================================ */
+const W=1600, H=900;
+const PAPER="#f4efe2", INK="#2b429e", NAVY="#10243f", CYBER="#4da9e0";
+
+const canvas=document.getElementById("stage");
+const ctx=canvas.getContext("2d");
+let dpr=1;
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.floor(canvas.clientWidth*dpr);
+  canvas.height=Math.floor(canvas.clientHeight*dpr);
+}
+window.addEventListener("resize",resize);
+
+/* ---------- 乱数・イージング ---------- */
+function rnd(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,t)=>{const x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x);};
+const eIn=t=>t*t, eIn3=t=>t*t*t, eOut=t=>1-(1-t)*(1-t), eIO=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+
+let epoch=0; // ボイリングライン(線の震え)用
+
+/* ---------- 手描き線ヘルパー ---------- */
+function sketch(g,pts,o){
+  o=o||{};
+  const jit=o.jit!==undefined?o.jit:2.2, passes=o.passes||2, seed=o.seed||1;
+  g.save();
+  g.strokeStyle=o.color||INK;
+  g.lineWidth=o.lw||2.3;
+  g.lineJoin="round"; g.lineCap="round";
+  if(o.alpha!==undefined) g.globalAlpha*=o.alpha;
+  for(let p=0;p<passes;p++){
+    g.beginPath();
+    for(let i=0;i<pts.length;i++){
+      const jx=(rnd(seed+i*7.31+p*97.7+epoch*13.13)-.5)*jit;
+      const jy=(rnd(seed+i*3.77+p*57.3+epoch*17.71)-.5)*jit;
+      const x=pts[i][0]+jx, y=pts[i][1]+jy;
+      if(i===0)g.moveTo(x,y);else g.lineTo(x,y);
+    }
+    if(o.close)g.closePath();
+    g.stroke();
+  }
+  g.restore();
+}
+function fillPts(g,pts,color){
+  g.save();g.fillStyle=color||PAPER;g.beginPath();
+  pts.forEach((p,i)=>{i===0?g.moveTo(p[0],p[1]):g.lineTo(p[0],p[1]);});
+  g.closePath();g.fill();g.restore();
+}
+function ellipsePts(cx,cy,rx,ry,rot,n){
+  rot=rot||0;n=n||26;const a=[];
+  const c=Math.cos(rot),s=Math.sin(rot);
+  for(let i=0;i<=n;i++){
+    const th=i/n*Math.PI*2;
+    let px=Math.cos(th)*rx, py=Math.sin(th)*ry;
+    a.push([cx+px*c-py*s, cy+px*s+py*c]);
+  }
+  return a;
+}
+function squirclePts(cx,cy,rx,ry,k,n){
+  k=k||.45;n=n||44;const a=[];
+  for(let i=0;i<=n;i++){
+    const th=i/n*Math.PI*2, co=Math.cos(th), si=Math.sin(th);
+    a.push([cx+Math.sign(co)*Math.pow(Math.abs(co),k)*rx,
+            cy+Math.sign(si)*Math.pow(Math.abs(si),k)*ry]);
+  }
+  return a;
+}
+function spiralPts(cx,cy,r0,r1,turns,n,off){
+  off=off||0;const a=[];
+  for(let i=0;i<=n;i++){
+    const t=i/n, th=off+t*turns*Math.PI*2, r=lerp(r0,r1,t);
+    a.push([cx+Math.cos(th)*r, cy+Math.sin(th)*r]);
+  }
+  return a;
+}
+function inkText(g,txt,x,y,size,o){
+  o=o||{};
+  g.save();
+  g.translate(x,y); if(o.rot)g.rotate(o.rot);
+  g.font=(o.weight||"800")+" "+size+"px "+'"Hiragino Maru Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
+  g.textAlign=o.align||"center"; g.textBaseline="middle";
+  g.globalAlpha*= (o.alpha!==undefined?o.alpha:1);
+  g.fillStyle=o.color||NAVY;
+  g.fillText(txt,0,0);
+  g.restore();
+}
+
+/* ---------- パーツ描画 ---------- */
+function drawShadow(g,x,y,w,a){
+  sketch(g,ellipsePts(x,y,w,w*.18,0,20),{seed:x*.7+9,alpha:(a===undefined?.28:a),jit:3,lw:2});
+}
+function drawStarMark(g,x,y,s,a){
+  g.save();g.globalAlpha*=a;g.strokeStyle=INK;g.lineWidth=1.6;g.lineCap="round";
+  g.beginPath();g.moveTo(x-s,y);g.lineTo(x+s,y);g.moveTo(x,y-s);g.lineTo(x,y+s);g.stroke();
+  g.restore();
+}
+function drawCloud(g,x,y,s,seed){
+  const parts=[[0,0,60,26],[-46,10,36,18],[48,8,40,20]];
+  parts.forEach((p,i)=>{
+    const e=ellipsePts(x+p[0]*s,y+p[1]*s,p[2]*s,p[3]*s,0,20);
+    fillPts(g,e,PAPER); sketch(g,e,{seed:seed+i*11,jit:2.6});
+  });
+}
+function drawGround(g,gy,t){
+  const pts=[];for(let x=-80;x<=W+80;x+=60)pts.push([x,gy]);
+  sketch(g,pts,{seed:5,jit:3,lw:2.6});
+  for(let i=0;i<16;i++){
+    const gx=(i*107+40)%W, r=rnd(i*3.3);
+    if(r<.6){ // 草
+      sketch(g,[[gx,gy],[gx-4,gy-12]],{seed:i,jit:1.5,lw:1.8,passes:1});
+      sketch(g,[[gx+5,gy],[gx+9,gy-10]],{seed:i+50,jit:1.5,lw:1.8,passes:1});
+    }else{   // 小石
+      sketch(g,ellipsePts(gx,gy-4,7,5,0,10),{seed:i+99,jit:1.5,lw:1.8,passes:1});
+    }
+  }
+}
+function drawSun(g,x,y,t){
+  sketch(g,ellipsePts(x,y,44,44,0,22),{seed:77,jit:2.5});
+  for(let i=0;i<8;i++){
+    const th=i/8*Math.PI*2+t*.15;
+    sketch(g,[[x+Math.cos(th)*58,y+Math.sin(th)*58],[x+Math.cos(th)*78,y+Math.sin(th)*78]],
+      {seed:80+i,jit:1.6,lw:2,passes:1});
+  }
+}
+
+/* ---------- お弁当箱 ---------- */
+function drawBento(g,x,y,s,t,style,seed){
+  seed=seed||400;
+  const box=squirclePts(x,y+6*s,68*s,22*s,.38,44);
+  fillPts(g,box,PAPER); sketch(g,box,{seed:seed,jit:2.4});
+  const open=ellipsePts(x,y-11*s,64*s,14*s,0,30);
+  fillPts(g,open,PAPER); sketch(g,open,{seed:seed+1,jit:2});
+  sketch(g,[[x-66*s,y+2*s],[x+66*s,y+2*s]],{seed:seed+2,jit:2,lw:1.8,passes:1,alpha:.65});
+
+  const rows=[{y:-15,xs:[-44,-22,0,22,44]},{y:-5,xs:[-36,-14,8,30,52]}];
+  let idx=0;
+  rows.forEach(row=>{
+    row.xs.forEach(px=>{
+      const cx=x+px*s, cy=y+row.y*s, r=8.6*s;
+      if(style==="cosmic"){
+        // 豆 → 惑星
+        for(let k=0;k<8;k++){
+          const th=k/8*Math.PI*2+idx;
+          const gl=.3+.3*Math.sin(t*3+idx*1.7+k);
+          g.save();g.globalAlpha*=clamp(gl,0,1);g.strokeStyle=CYBER;g.lineWidth=1.6*s*.5+1;
+          g.beginPath();
+          g.moveTo(cx+Math.cos(th)*(r+3*s),cy+Math.sin(th)*(r+3*s));
+          g.lineTo(cx+Math.cos(th)*(r+7*s),cy+Math.sin(th)*(r+7*s));
+          g.stroke();g.restore();
+        }
+        const e=ellipsePts(cx,cy,r,r,0,16);
+        fillPts(g,e,PAPER); sketch(g,e,{seed:seed+10+idx,jit:1.6});
+        if(idx%3===0) sketch(g,ellipsePts(cx,cy,r*1.8,r*.5,-.5,18),{seed:seed+40+idx,jit:1.4,lw:1.6});
+        else if(idx%3===1){
+          sketch(g,ellipsePts(cx-r*.35,cy-r*.2,r*.28,r*.24,0,8),{seed:seed+60+idx,jit:1,lw:1.3,passes:1});
+          sketch(g,ellipsePts(cx+r*.3,cy+r*.3,r*.2,r*.18,0,8),{seed:seed+70+idx,jit:1,lw:1.3,passes:1});
+        }else{
+          const ma=t*1.6+idx;
+          sketch(g,ellipsePts(cx+Math.cos(ma)*r*1.9,cy+Math.sin(ma)*r*.7,2.4*s,2.4*s,0,8),
+            {seed:seed+80+idx,jit:1,lw:1.4,passes:1,color:CYBER});
+        }
+      }else{
+        const e=ellipsePts(cx,cy,r,r,0,14);
+        fillPts(g,e,PAPER); sketch(g,e,{seed:seed+10+idx,jit:1.7,lw:1.9});
+        sketch(g,[[cx-3*s,cy-2*s],[cx+1*s,cy-4*s]],{seed:seed+30+idx,jit:1,lw:1.4,passes:1});
+      }
+      idx++;
+    });
+  });
+}
+
+/* ---------- ペンさん本体 ---------- */
+function drawPenguin(g,o){
+  const x=o.x,y=o.y,s=(o.s||1),rot=o.rot||0;
+  const sx=o.sx||1, sy=o.sy||1;
+  const walk=o.walk||0, eye=o.eye||"normal";
+  const alpha=(o.alpha===undefined?1:o.alpha);
+  if(alpha<=0||s<=0)return;
+  const c=Math.cos(rot),si=Math.sin(rot);
+  const Lw=(lx,ly)=>{lx*=sx;ly*=sy;return [x+(lx*c-ly*si)*s, y+(lx*si+ly*c)*s];};
+
+  g.save(); g.globalAlpha*=alpha;
+
+  // ローカル変換系(体・帽子・顔)
+  g.save();
+  g.translate(x,y); g.rotate(rot); g.scale(s*sx,s*sy);
+  const sd=(o.seed||100);
+
+  // 体
+  const body=ellipsePts(0,4,62,80,0,34);
+  fillPts(g,body,PAPER); sketch(g,body,{seed:sd,jit:2.8,lw:2.6});
+
+  // 足
+  const wa=Math.sin(walk)*7, wb=-wa;
+  [[-30,84+wa],[30,84+wb]].forEach((f,i)=>{
+    const e=ellipsePts(f[0],f[1],22,10,0,16);
+    fillPts(g,e,PAPER); sketch(g,e,{seed:sd+2+i,jit:2});
+  });
+
+  // 帽子(ツバは常に左向き・設定画準拠)
+  const crown=ellipsePts(0,-60,50,27,0,26);
+  fillPts(g,crown,PAPER); sketch(g,crown,{seed:sd+5,jit:2.4});
+  sketch(g,[[-49,-50],[-25,-42],[0,-40],[25,-42],[49,-50]],{seed:sd+6,jit:2,lw:2.2,passes:1});
+  const brim=ellipsePts(-70,-56,30,10,-.14,18);
+  fillPts(g,brim,PAPER); sketch(g,brim,{seed:sd+7,jit:2.2});
+  sketch(g,ellipsePts(0,-88,4,4,0,8),{seed:sd+8,jit:1.2,lw:1.8,passes:1});
+  // 「Hi」ロゴ(中心はH)
+  g.save();
+  g.font='900 26px "Arial Black","Verdana",sans-serif';
+  g.textAlign="center";g.textBaseline="middle";
+  g.strokeStyle=INK;g.lineWidth=1.7;g.strokeText("Hi",2,-62);
+  g.restore();
+
+  // 目(ぐりぐり)
+  [[-23,-20],[23,-20]].forEach((ep,i)=>{
+    const white=ellipsePts(ep[0],ep[1],13.5,13.5,0,16);
+    fillPts(g,white,PAPER); sketch(g,white,{seed:sd+10+i,jit:1.8});
+    if(eye==="normal"){
+      sketch(g,spiralPts(ep[0],ep[1],1,9,2.3,40,i*2),{seed:sd+14+i,jit:1.3,lw:1.8,passes:1});
+    }else if(eye==="shock"){
+      const d=ellipsePts(ep[0],ep[1],2.6,2.6,0,8);
+      fillPts(g,d,INK); sketch(g,d,{seed:sd+16+i,jit:1,lw:1.4,passes:1});
+    }else if(eye==="swirl"){
+      sketch(g,spiralPts(ep[0],ep[1],.5,11.5,3.4,60,i*3),{seed:sd+18+i,jit:1.2,lw:1.7,passes:1});
+    }else if(eye==="closed"){
+      sketch(g,[[ep[0]-9,ep[1]+1],[ep[0],ep[1]+5],[ep[0]+9,ep[1]+1]],{seed:sd+20+i,jit:1.2,lw:2,passes:1});
+    }
+  });
+
+  // くちばし(カクカク)
+  const bk=1+(o.beakOpen||0)*.8;
+  const beak=[[-21,4],[0,-9],[21,4],[0,4+13*bk]];
+  fillPts(g,beak,PAPER); sketch(g,beak,{seed:sd+24,jit:1.8,close:true});
+  sketch(g,[[-14,4],[-7,7],[0,2],[7,7],[14,4]],{seed:sd+25,jit:1.3,lw:1.7,passes:1});
+
+  // 汗
+  if(o.sweat){
+    [[-62,-38],[62,-26]].forEach((sp,i)=>{
+      sketch(g,[[sp[0],sp[1]],[sp[0]-4,sp[1]+12],[sp[0]+2,sp[1]+16],[sp[0]+6,sp[1]+10],[sp[0],sp[1]]],
+        {seed:sd+30+i,jit:1.2,lw:1.7,passes:1,alpha:o.sweat});
+    });
+  }
+  g.restore(); // ローカル変換 終わり
+
+  /* --- お弁当箱:体がどう回っても常に水平(設定画ルール) --- */
+  if(o.bento!==false){
+    const bs=(o.bentoScale||s);
+    const an=Lw(0,52);
+    const bx=an[0], by=an[1];
+    // フリッパー(肩→弁当のふちへ)
+    const shL=Lw(-56,4), shR=Lw(56,4);
+    const hdL=[bx-62*bs,by-4*bs], hdR=[bx+62*bs,by-4*bs];
+    [[shL,hdL,-1],[shR,hdR,1]].forEach((f,fi)=>{
+      const S=f[0],Hd=f[1],side=f[2];
+      const C=[(S[0]+Hd[0])/2+side*14*s,(S[1]+Hd[1])/2+20*s];
+      const up=[],dn=[];
+      for(let i=0;i<=7;i++){
+        const t2=i/7,mt=1-t2;
+        const px=mt*mt*S[0]+2*mt*t2*C[0]+t2*t2*Hd[0];
+        const py=mt*mt*S[1]+2*mt*t2*C[1]+t2*t2*Hd[1];
+        const wdt=lerp(13,7,t2)*s;
+        up.push([px,py-wdt*.5]); dn.push([px,py+wdt*.5]);
+      }
+      const shape=up.concat(dn.slice().reverse());
+      fillPts(g,shape,PAPER);
+      sketch(g,shape,{seed:500+fi*7,jit:2.2,close:true,lw:2.2});
+    });
+    drawBento(g,bx,by,bs,o.t||0,o.bentoStyle||"normal",520);
+  }else if(o.arms){
+    // 弁当なし時の簡易フリッパー(巨大ペンさん用)
+    g.save();g.translate(x,y);g.rotate(rot);g.scale(s*sx,s*sy);
+    [[-1,0],[1,0]].forEach((a2,i)=>{
+      const e=ellipsePts(a2[0]*64,14,15,32,a2[0]*.45,16);
+      fillPts(g,e,PAPER); sketch(g,e,{seed:600+i,jit:2.4});
+    });
+    g.restore();
+  }
+
+  // びっくりマーク
+  if(o.exclaim){
+    const ey2=y-(o.s||1)*150 - Math.abs(Math.sin((o.t||0)*8))*14;
+    inkText(g,"!?",x+40*s,ey2,54*s,{color:INK,weight:"900",rot:.12,alpha:o.exclaim});
+  }
+  g.restore();
+}
+
+/* ---------- 字幕・タグ ---------- */
+function caption(g,txt,alpha){
+  if(alpha<=0||!txt)return;
+  g.save();g.globalAlpha*=alpha;
+  g.font='800 30px "Hiragino Maru Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
+  const w=g.measureText(txt).width+76;
+  const box=squirclePts(W/2,822,w/2,32,.35,40);
+  fillPts(g,box,PAPER); sketch(g,box,{seed:900,jit:2});
+  inkText(g,txt,W/2,824,30,{weight:"800"});
+  g.restore();
+}
+function sceneTag(g,idx,name){
+  g.save();g.globalAlpha*=.8;
+  inkText(g,"SCENE "+(idx+1)+"/6 『"+name+"』",W-30,42,20,{align:"right",color:INK,weight:"700"});
+  inkText(g,"ペンさん劇場 ・ 設定画 No.5047",30,42,18,{align:"left",color:INK,weight:"700",alpha:.75});
+  g.restore();
+}
+
+/* ---------- シーン定義 ---------- */
+const SC=[
+  {d:6,  name:"いつもの散歩"},
+  {d:6,  name:"異変"},
+  {d:8,  name:"うちあげ"},
+  {d:8,  name:"ブラックホール"},
+  {d:10, name:"宇宙の真理"},
+  {d:7,  name:"完"}
+];
+let TOTAL=0; SC.forEach(s=>{s.t0=TOTAL;TOTAL+=s.d;s.t1=TOTAL;});
+
+const STARS=[];
+for(let i=0;i<110;i++){
+  STARS.push({x:rnd(i*1.7)*W, y:rnd(i*2.3)*820+20, s:1+rnd(i*3.1)*2.2,
+    tw:rnd(i*4.7)*6.28, d0:0, a0:0});
+}
+const HOLE={x:1130,y:400};
+STARS.forEach(st=>{
+  const dx=st.x-HOLE.x, dy=st.y-HOLE.y;
+  st.d0=Math.sqrt(dx*dx+dy*dy)+60;
+  st.a0=Math.atan2(dy,dx);
+});
+const CLOUDS3=[];
+for(let i=0;i<9;i++){
+  CLOUDS3.push({x:rnd(i*8.1)*W, y:rnd(i*6.3)*900-100, s:.7+rnd(i*2.9)*.9, spd:.7+rnd(i*5.5)*1.6});
+}
+
+/* ---------- 各シーン ---------- */
+function scene1(g,p,tl,t){
+  drawSun(g,1380,140,t);
+  drawCloud(g,300,170,1,10); drawCloud(g,900,120,.8,20); drawCloud(g,1250,250,.6,30);
+  drawGround(g,706,t);
+  const px=lerp(180,800,eIO(p));
+  drawShadow(g,px,712,100);
+  drawPenguin(g,{x:px,y:566,s:1.55,rot:Math.sin(tl*9)*.05,walk:tl*9,t:t,seed:100});
+  // タイトル
+  const ta=1-sstep(3.2,4.6,tl);
+  if(ta>0){
+    inkText(g,"お弁当は、水平。",W/2,300,84,{alpha:ta,weight:"900",color:INK});
+    inkText(g,"〜 ペンさん、想像を絶する散歩 〜",W/2,376,30,{alpha:ta*.85});
+  }
+  caption(g, p<.55?"ペンさん。きょうも、うぐいす豆のお弁当と散歩。":"ルールはひとつ。『お弁当箱は常に水平に持つ』。",1);
+}
+
+function scene2(g,p,tl,t){
+  const amp=lerp(2,15,p);
+  g.save();
+  g.translate((rnd(Math.floor(t*30))-.5)*2*amp,(rnd(Math.floor(t*30)+7)-.5)*2*amp);
+  drawSun(g,1380,140,t);
+  drawCloud(g,300,170,1,10); drawCloud(g,1250,250,.6,30);
+  drawGround(g,706,t);
+  // 地割れ
+  const cr=sstep(.15,.9,p);
+  for(let b=0;b<3;b++){
+    const dir=b===0?0:(b===1?-1:1);
+    const pts=[[800+dir*40,706]];
+    for(let i=1;i<=8;i++){
+      const rr=cr*i/8;
+      pts.push([800+dir*40+dir*rr*420+(rnd(b*31+i*7)-.5)*60*rr, 706+rr*180+(rnd(b*17+i*13)-.5)*40*rr]);
+    }
+    sketch(g,pts,{seed:700+b,jit:3,lw:3,alpha:cr});
+  }
+  // 揺れ線
+  for(let i=0;i<6;i++){
+    const rx=200+i*230, a2=.4*p;
+    sketch(g,[[rx,740],[rx+30,748],[rx+60,740]],{seed:750+i,jit:2,lw:2,passes:1,alpha:a2});
+  }
+  const hop=Math.abs(Math.sin(tl*13))*22*p;
+  drawShadow(g,800,712,100,.28*(1-hop/40));
+  drawPenguin(g,{x:800,y:566-hop,s:1.55,rot:Math.sin(tl*20)*.06*p,walk:0,t:t,
+    eye:p>.25?"shock":"normal",sweat:sstep(.2,.5,p),exclaim:p>.3?1:0,seed:100});
+  g.restore();
+  caption(g, p<.5?"ん……? 地面が、揺れて……":"大地が――― 裂けた!!",1);
+}
+
+function scene3(g,p,tl,t){
+  // 上昇量
+  const gy=706+eIn(sstep(0,.35,p))*2400;
+  const stA=sstep(.4,.72,p);
+  // 星
+  STARS.forEach((st,i)=>{
+    drawStarMark(g,st.x,st.y,st.s+Math.sin(t*2+st.tw)*.5,stA*.9);
+  });
+  // 雲(下へ流れる)
+  CLOUDS3.forEach(cl=>{
+    const cy=cl.y+eIn(clamp(p*1.3,0,1))*2600*cl.spd;
+    if(cy>-120&&cy<H+120) drawCloud(g,cl.x,cy,cl.s,cl.x);
+  });
+  if(gy<H+140) drawGround(g,gy,t);
+  // スピード線
+  const la=sstep(.06,.2,p)*(1-sstep(.86,1,p));
+  for(let i=0;i<26;i++){
+    const sx2=rnd(i*9.1)*W, spd=900+rnd(i*5.3)*1500;
+    const sy2=((t*spd+rnd(i*7.7)*1100)%1150)-120;
+    sketch(g,[[sx2,sy2],[sx2,sy2+60+rnd(i*2.2)*80]],{seed:800+i,jit:1.5,lw:1.8,passes:1,alpha:la*.55});
+  }
+  // 噴出
+  if(p<.2){
+    const fp=1-p/.2;
+    for(let i=0;i<14;i++){
+      const th=Math.PI*(.2+.6*i/13);
+      const ln=fp*230;
+      sketch(g,[[800,640],[800+Math.cos(th)*ln,640+Math.sin(th)*ln]],
+        {seed:850+i,jit:2.5,lw:2.4,passes:1,alpha:fp});
+    }
+  }
+  const py=lerp(600,420,sstep(0,.14,p));
+  drawPenguin(g,{x:800,y:py,s:1.55,rot:tl*5.2,eye:"swirl",t:t,seed:100});
+  caption(g, p<.32?"うちあげられたーーッ!!":(p<.66?"雲を抜け、空を抜け―――":"まさかの、宇宙。(※お弁当は水平)"),1);
+}
+
+function scene4(g,p,tl,t){
+  const R=lerp(28,175,sstep(0,.75,p));
+  // 吸い込まれる星
+  STARS.forEach((st,i)=>{
+    const rr=st.d0*(1-.86*eIn(p));
+    const ang=st.a0+p*3.2+300/(rr+90);
+    const sx2=HOLE.x+Math.cos(ang)*rr, sy2=HOLE.y+Math.sin(ang)*rr;
+    if(rr>R*.8){
+      const tx=-Math.sin(ang), ty=Math.cos(ang);
+      const ln=clamp(2200/(rr+80),4,26);
+      sketch(g,[[sx2,sy2],[sx2+tx*ln,sy2+ty*ln]],{seed:860+i,jit:1,lw:1.5,passes:1,alpha:.7});
+    }
+  });
+  // ブラックホール(ぐるぐるスパイラル)
+  sketch(g,spiralPts(HOLE.x,HOLE.y,R*.15,R,4.5,190,t*1.6),{seed:880,jit:2.6,lw:2.4});
+  sketch(g,ellipsePts(HOLE.x,HOLE.y,R*1.18,R*1.18,0,30),{seed:881,jit:3.5,lw:1.6,alpha:.5});
+  const core=ellipsePts(HOLE.x,HOLE.y,R*.24,R*.24,0,16);
+  fillPts(g,core,INK); 
+  // ペンさん、のびる
+  const q=eIn3(clamp(p/.9,0,1));
+  const px=lerp(380,HOLE.x-40,eIn(clamp(p/.92,0,1)));
+  const py=lerp(470,HOLE.y,eIn(clamp(p/.92,0,1)));
+  let sMul=1;
+  if(p>.86) sMul=clamp(1-(p-.86)/.08,0,1);
+  drawPenguin(g,{x:px,y:py,s:1.5*sMul,sx:1+2.4*q,sy:1-.5*q,rot:q*1.1,
+    eye:"shock",sweat:1,t:t,exclaim:p<.3?1:0,seed:100});
+  // フラッシュ
+  const fl=sstep(.92,1,p);
+  if(fl>0){g.save();g.globalAlpha=fl;g.fillStyle=PAPER;g.fillRect(-100,-100,W+200,H+200);g.restore();}
+  caption(g, p<.38?"前方に、ブラックホール。":(p<.82?"吸いこまれるッ!! ―― それでも弁当は水平!!":"――― しかし。"), p<.92?1:1-fl);
+}
+
+function scene5(g,p,tl,t){
+  // ズームアウト
+  const z=lerp(1.75,.52,eIO(sstep(.1,.85,p)));
+  g.save();
+  g.translate(W/2,H/2); g.scale(z,z); g.translate(-W/2,-H/2+40);
+  // 星
+  STARS.forEach((st,i)=>{
+    drawStarMark(g,st.x*1.4-320,st.y*1.4-180,st.s+Math.sin(t*2+st.tw)*.6,.5+.4*Math.sin(t*1.5+st.tw));
+  });
+  // 巨大ペンさん(宇宙を持つ者)
+  const ga=.42*sstep(.34,.62,p);
+  if(ga>0){
+    drawPenguin(g,{x:800,y:240,s:5.2,alpha:ga,eye:"closed",bento:false,arms:true,t:t,seed:300});
+  }
+  // 宇宙弁当
+  const orbitR=sstep(.15,.5,p);
+  if(orbitR>0){
+    sketch(g,ellipsePts(800,500,430,150,-.12,50),{seed:930,jit:3,lw:1.6,alpha:.4*orbitR});
+    for(let k=0;k<3;k++){
+      const ma=t*.8+k*2.1;
+      sketch(g,ellipsePts(800+Math.cos(ma)*430,500+Math.sin(ma)*150*Math.cos(-.12),4,4,0,8),
+        {seed:940+k,jit:1,lw:1.6,passes:1,color:CYBER,alpha:orbitR});
+    }
+  }
+  drawBento(g,800,500,4.4,t,"cosmic",520);
+  // ふちに立つ、ちいさなペンさん(自分の弁当も水平)
+  const wob=Math.sin(t*3)*.06;
+  drawPenguin(g,{x:1085,y:378,s:.72,rot:wob,eye:"normal",t:t,seed:100});
+  drawStarMark(g,1150,300,5,.6+.4*Math.sin(t*4));
+  drawStarMark(g,1020,270,4,.6+.4*Math.sin(t*4+2));
+  g.restore();
+  // フェードイン(前シーンのフラッシュから)
+  const fi=1-sstep(0,.08,p);
+  if(fi>0){g.save();g.globalAlpha=fi;g.fillStyle=PAPER;g.fillRect(0,0,W,H);g.restore();}
+  caption(g, p<.3?"気がつくと、そこは―――":(p<.62?"宇宙そのものが、『お弁当箱』の中だった。":"うぐいす豆は、10個の惑星になっていた。"),1);
+}
+
+function scene6(g,p,tl,t){
+  const a=sstep(0,.14,p);
+  g.save();g.globalAlpha*=a;
+  sketch(g,squirclePts(W/2,H/2,W/2-110,H/2-90,.2,60),{seed:960,jit:3,lw:2.6});
+  sketch(g,squirclePts(W/2,H/2,W/2-126,H/2-104,.2,60),{seed:961,jit:2.4,lw:1.6,alpha:.6});
+  inkText(g,"― ポイントメモ・最終項 ―",W/2,300,32,{color:INK,weight:"800",alpha:.85});
+  inkText(g,"お弁当箱は 常に水平に持ち、",W/2,410,52,{weight:"900"});
+  inkText(g,"落とさないように します。",W/2,485,52,{weight:"900"});
+  const pl=.7+.3*Math.sin(t*2.5);
+  inkText(g,"たとえ、中に宇宙が入っていても。",W/2,580,32,{color:INK,alpha:pl,weight:"800"});
+  // 「完」ハンコ
+  const st=sstep(.25,.4,p);
+  if(st>0){
+    g.save();g.globalAlpha*=st;
+    sketch(g,ellipsePts(1180,650,62,62,0,26),{seed:970,jit:2.6,lw:3});
+    inkText(g,"完",1180,654,58,{color:INK,weight:"900",rot:-.08});
+    g.restore();
+  }
+  // おじぎペンさん
+  drawPenguin(g,{x:420,y:650,s:.9,rot:.16+.05*Math.sin(t*2),eye:"closed",t:t,seed:100});
+  if(p>.72) inkText(g,"※このあと、また いつもの散歩が はじまります。",W/2,748,22,{alpha:sstep(.72,.85,p)*.7});
+  g.restore();
+}
+
+const SCENE_FN=[scene1,scene2,scene3,scene4,scene5,scene6];
+
+/* ---------- メインループ ---------- */
+let simT=0, playing=true, lastTs=null;
+const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(reduced){playing=false;}
+
+function draw(t){
+  epoch=Math.floor(t*8);
+  const cw=canvas.clientWidth, ch=canvas.clientHeight;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=PAPER; ctx.fillRect(0,0,cw,ch);
+  const scl=Math.min(cw/W,ch/H);
+  ctx.translate((cw-W*scl)/2,(ch-H*scl)/2);
+  ctx.scale(scl,scl);
+
+  let si=0;
+  for(let i=0;i<SC.length;i++){ if(t>=SC[i].t0&&t<SC[i].t1){si=i;break;} }
+  const sc=SC[si], p=(t-sc.t0)/sc.d, tl=t-sc.t0;
+  SCENE_FN[si](ctx,p,tl,t);
+  sceneTag(ctx,si,sc.name);
+  updateChips(si);
+}
+function frame(ts){
+  if(lastTs===null)lastTs=ts;
+  const dt=Math.min((ts-lastTs)/1000,.05); lastTs=ts;
+  if(playing) simT=(simT+dt)%TOTAL;
+  draw(simT);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- UI ---------- */
+const ui=document.getElementById("ui");
+const btnPlay=document.getElementById("btnPlay");
+const btnRe=document.getElementById("btnRe");
+const chips=[];
+SC.forEach((s,i)=>{
+  const b=document.createElement("button");
+  b.className="chip"; b.textContent=(i+1)+"."+s.name;
+  b.addEventListener("click",()=>{simT=s.t0+0.001;});
+  ui.appendChild(b); chips.push(b);
+});
+let curChip=-1;
+function updateChips(si){
+  if(si===curChip)return; curChip=si;
+  chips.forEach((c,i)=>c.classList.toggle("on",i===si));
+}
+function togglePlay(){playing=!playing;btnPlay.textContent=playing?"⏸":"▶";}
+btnPlay.addEventListener("click",togglePlay);
+btnRe.addEventListener("click",()=>{simT=0;});
+window.addEventListener("keydown",e=>{
+  if(e.code==="Space"){e.preventDefault();togglePlay();}
+});
+if(reduced)btnPlay.textContent="▶";
+
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
